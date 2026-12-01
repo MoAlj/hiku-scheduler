@@ -56,6 +56,14 @@ type Config struct {
 	// instance still holds the function, so the scheduler can prefer a worker where it is warm
 	Signal_reports_warm bool `json:"signal_reports_warm"`
 
+	// count an idle instance as gone as soon as the evictor destroys its sandbox, instead of when the
+	// next request finds it missing, so the schedulers stop sending requests to a slot that no longer exists
+	Signal_evictions bool `json:"signal_evictions"`
+
+	// send the sandbox-destroyed call to every scheduler in scheduler_peers, so several L7 proxies over one
+	// pool all drop the instance from their idle queues
+	Destroy_to_peers bool `json:"destroy_to_peers"`
+
 	// log output of the runtime and proxy?
 	Log_output bool `json:"log_output"`
 
@@ -190,6 +198,8 @@ func LoadDefaults(olPath string) error {
 		Signal_coalesce_ms:  0,
 		Close_when_busy:     false,
 		Signal_reports_warm: false,
+		Signal_evictions:    false,
+		Destroy_to_peers:    false,
 		Registry:            registryDir,
 		Sandbox:             "sock",
 		Log_output:          true,

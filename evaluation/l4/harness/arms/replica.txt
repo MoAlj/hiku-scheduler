@@ -1,0 +1,9 @@
+# Replicated Hiku proxies against independent L4 schedulers over one pool, 10-ms coalescing: does splitting the
+# warm-state view across L7 replicas cost cold starts, as several L4 schedulers sharing the reports do not?
+# tag n_sched config coalesce_ms vuscale
+h-s1 1 l7:pull-based 10 1
+h-s2 2 l7:pull-based 10 1
+h-s4 4 l7:pull-based 10 1
+c10-s1 1 ordered+least-loaded 10 1
+c10-s2 2 ordered+least-loaded 10 1
+c10-s4 4 ordered+least-loaded 10 1

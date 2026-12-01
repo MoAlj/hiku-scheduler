@@ -1,0 +1,3 @@
+# Pilot of replica.txt: two Hiku replicas and two L4 schedulers, one run each. tag n_sched config coalesce_ms vuscale
+h-s2 2 l7:pull-based 10 1
+c10-s2 2 ordered+least-loaded 10 1

@@ -1,0 +1,6 @@
+# n17: which part of signal_evictions prevents the failures. The default against signal_evictions with the dead sandbox kept
+# (signal_evictions_keep, only in docs/sesame/experiments/evict/report_only.patch), so only the reported count differs.
+# Run with first repetition 6, matrix.sh runs the second line first. The passes alternate between this file and its swap.
+# tag arm config overrides k6env
+l4-evict-keep l4 ordered+least-loaded {"signal_refresh_ms":1000,"signal_coalesce_ms":10,"signal_evictions":true,"signal_evictions_keep":true} NOKA=1,SHARED=1
+l4-ord-least l4 ordered+least-loaded - NOKA=1,SHARED=1

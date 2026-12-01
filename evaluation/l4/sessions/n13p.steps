@@ -1,0 +1,10 @@
+cp /root/rt/prework/tf_sat.tfvars terraform-upcloud/terraform.tfvars
+bash /root/rt/prework/gate12.sh
+bash scripts/2_setup.sh -m cloud 5 5 > /root/rt/prework/n13p_setup.log 2>&1; r=$?; tail -3 /root/rt/prework/n13p_setup.log; exit $r
+bash evaluation/l4/harness/kernel.sh
+bash evaluation/l4/harness/matrix.sh prep
+bash evaluation/l4/harness/cluster.sh health
+bash evaluation/l4/harness/pool.sh prep
+. evaluation/l4/harness/lib.sh && sshx ${CL[0]} "sudo sysctl -w net.ipv4.ip_local_port_range='1024 65535' net.ipv4.tcp_tw_reuse=1"
+. evaluation/l4/harness/lib.sh && for w in ${WP[@]}; do sshx $w "sudo sysctl -w net.ipv4.tcp_max_tw_buckets=262144"; done
+bash /root/rt/prework/coldload_loop.sh coldload_pilot 1 3000 8000 12000

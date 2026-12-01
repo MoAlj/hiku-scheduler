@@ -195,8 +195,9 @@ for (( i=0; i<n_workers; i++ )); do
       fi
     done
   } &  # run in parallel
+  pids+=($!)
 done
-wait
+for p in "${pids[@]}"; do wait "$p"; done   # a plain wait would hide a worker whose copy broke off
 
 # Create balancer configs
 rm -rf worker_config

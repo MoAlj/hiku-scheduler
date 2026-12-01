@@ -1,0 +1,5 @@
+# evict.txt with its two lines swapped: matrix.sh's rotation put l4-evict first in all ten pairs of evict15_1..5, as
+# seeds 6 and 7 start the rotation at the same place. Run with first repetition 6, this puts l4-ord-least first.
+# tag arm config overrides k6env
+l4-evict l4 ordered+least-loaded {"signal_refresh_ms":1000,"signal_coalesce_ms":10,"signal_evictions":true} NOKA=1,SHARED=1
+l4-ord-least l4 ordered+least-loaded - NOKA=1,SHARED=1

@@ -1,0 +1,8 @@
+# replica.txt with Hiku proxies that get a partition of the functions (h-p4), so that no proxy sees another's warm state:
+# does splitting by function remove the cost of replicating Hiku? The order is the one with the closest mean positions.
+# tag n_sched config coalesce_ms vuscale
+c10-s1 1 ordered+least-loaded 10 1
+c10-s4 4 ordered+least-loaded 10 1
+h-p4 4 l7p:pull-based 10 1
+h-s1 1 l7:pull-based 10 1
+h-s4 4 l7:pull-based 10 1

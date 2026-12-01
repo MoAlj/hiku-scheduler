@@ -7,7 +7,8 @@ const N_COPIES = __ENV.N_COPIES;
 const SEED = __ENV.SEED;
 const SCHEDULER_DNS = __ENV.SCHEDULER_DNS;
 
-const scheduler = `http://${SCHEDULER_DNS}:9020/run`;
+// Several comma-separated schedulers (l7 mode only) partition the functions: function i goes to scheduler i modulo their number.
+const schedulers = SCHEDULER_DNS.split(',').map((s) => `http://${s}:9020/run`);
 
 // The L4 scheduler sees no URL path, so the function must be in the port (l4: BASE_PORT + index)
 // or in the address (l4addr: 10.200.0.x on one port, routed to the scheduler, owned by no machine).
@@ -196,7 +197,7 @@ export default function () {
     } else if (MODE === 'l4') {
         url = `http://${SCHEDULER_DNS}:${port}/run/${funcName}`;
     } else {
-        url = `${scheduler}/${funcName}`;
+        url = `${schedulers[index % schedulers.length]}/${funcName}`;
     }
     let res = http.post(url, payload, params);
     check(res, {

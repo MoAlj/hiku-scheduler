@@ -1,0 +1,4 @@
+# Pilot of replica_part.txt: partitioned and unpartitioned Hiku replicas, one run each.
+# tag n_sched config coalesce_ms vuscale
+h-p4 4 l7p:pull-based 10 1
+h-s4 4 l7:pull-based 10 1

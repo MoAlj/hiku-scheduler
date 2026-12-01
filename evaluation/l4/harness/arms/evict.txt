@@ -1,0 +1,5 @@
+# Eviction-aware reports on the skew workloads where the L4 default cascaded (skew3_9b, seeds 6 and 7): the default
+# against the same with signal_evictions, which counts an idle instance as gone when the evictor destroys it.
+# tag arm config overrides k6env
+l4-ord-least l4 ordered+least-loaded - NOKA=1,SHARED=1
+l4-evict l4 ordered+least-loaded {"signal_refresh_ms":1000,"signal_coalesce_ms":10,"signal_evictions":true} NOKA=1,SHARED=1

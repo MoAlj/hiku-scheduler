@@ -1,0 +1,8 @@
+# Cold starts while the scheduler is loaded: one request per instance (as in OpenLambda), constant rate.
+# Hiku pull-based, the L4 default (10-ms coalescing), the L4 default with immediate reports, and weighted random,
+# which separates the ordered pick's concentration from stale reports.
+# tag arm config conc [extra]
+l7-pull l7 pull-based 1
+l4-ord-least l4 ordered+least-loaded 1
+l4-ord-least-0ms l4 ordered+least-loaded 1 SIGNAL=0,1000
+l4-wr-least l4 weighted-random+least-loaded 1

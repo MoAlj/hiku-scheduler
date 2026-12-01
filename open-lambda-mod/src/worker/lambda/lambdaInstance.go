@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/open-lambda/open-lambda/ol/common"
 	"github.com/open-lambda/open-lambda/ol/worker/sandbox"
@@ -25,6 +26,64 @@ type LambdaInstance struct {
 	// send chan to the kill chan to destroy the instance, then
 	// wait for msg on sent chan to block until it is done
 	killChan chan chan bool
+
+	// with signal_evictions: the ID of a sandbox the evictor destroyed
+	evicted chan string
+}
+
+// sandbox ID -> instance holding it, so an eviction can be routed to its instance
+var (
+	evictMu     sync.Mutex
+	evictOwners = map[string]*LambdaInstance{}
+	evictOnce   sync.Once
+)
+
+func evictEvent(evType sandbox.SandboxEventType, sb sandbox.Sandbox) {
+	if evType != sandbox.EvDestroy {
+		return
+	}
+	evictMu.Lock()
+	linst := evictOwners[sb.ID()]
+	delete(evictOwners, sb.ID())
+	evictMu.Unlock()
+	if linst != nil {
+		select {
+		case linst.evicted <- sb.ID():
+		default:
+		}
+	}
+}
+
+// notifyDestroyed tells the scheduler, or with destroy_to_peers every scheduler peer, that this worker
+// no longer holds the instance
+func notifyDestroyed(f *LambdaFunc) {
+	targets := []string{common.Conf.Scheduler_url + ":" + common.Conf.Scheduler_port}
+	if p := strings.TrimSpace(common.Conf.Scheduler_peers); common.Conf.Destroy_to_peers && p != "" {
+		targets = strings.Split(p, ",")
+	}
+	body := fmt.Sprintf(`{"host": "%s:%s"}`, common.Conf.Worker_url, common.Conf.Worker_port)
+	for _, t := range targets {
+		destroySandboxURL := fmt.Sprintf("http://%s/destroySandbox/%s", strings.TrimSpace(t), f.name)
+		f.printf("Destroying sandbox: %s", destroySandboxURL)
+
+		r, err := http.NewRequest("POST", destroySandboxURL, bytes.NewBufferString(body))
+		if err != nil {
+			f.printf("Error creating request: %v", err)
+			continue
+		}
+
+		r.Header.Set("Content-Type", "application/json")
+		client := &http.Client{}
+		resp, err := client.Do(r)
+		if err != nil {
+			f.printf("Error destroying sandbox: %v", err)
+			continue
+		}
+
+		if err := resp.Body.Close(); err != nil {
+			f.printf("Error closing response body: %v", err)
+		}
+	}
 }
 
 // this Task manages a single Sandbox (at any given time), and
@@ -43,6 +102,11 @@ func (linst *LambdaInstance) Task() {
 	var err error
 	instIdle := false
 
+	if common.Conf.Signal_evictions {
+		linst.evicted = make(chan string, 1)
+		evictOnce.Do(func() { f.lmgr.sbPool.AddListener(evictEvent) })
+	}
+
 	for {
 		// wait for a request (blocking) before making the
 		// Sandbox ready, or kill if we receive that signal
@@ -55,35 +119,19 @@ func (linst *LambdaInstance) Task() {
 			if !common.Conf.Signal_reports_warm {
 				sigSetIdle(f.name, &instIdle, false)
 			}
+		case id := <-linst.evicted:
+			if sb != nil && sb.ID() == id {
+				f.printf("sandbox %s evicted while idle", id)
+				sb = nil
+			}
+			continue
 		case killed := <-linst.killChan:
 			if sb != nil {
 				rtLog := sb.GetRuntimeLog()
 				proxyLog := sb.GetProxyLog()
 				sb.Destroy("Lambda instance kill signal received")
 
-				go func() {
-					destroySandboxURL := fmt.Sprintf("http://%s:%s/destroySandbox/%s", common.Conf.Scheduler_url, common.Conf.Scheduler_port, f.name)
-					body := []byte(fmt.Sprintf(`{"host": "%s:%s"}`, common.Conf.Worker_url, common.Conf.Worker_port))
-					f.printf("Destroying sandbox: %s", destroySandboxURL)
-
-					r, err := http.NewRequest("POST", destroySandboxURL, bytes.NewBuffer(body))
-					if err != nil {
-						f.printf("Error creating request: %v", err)
-						return
-					}
-
-					r.Header.Set("Content-Type", "application/json")
-					client := &http.Client{}
-					resp, err := client.Do(r)
-					if err != nil {
-						f.printf("Error destroying sandbox: %v", err)
-						return
-					}
-
-					if err := resp.Body.Close(); err != nil {
-						f.printf("Error closing response body: %v", err)
-					}
-				}()
+				go notifyDestroyed(f)
 
 				log.Printf("Stopped sandbox")
 
@@ -157,6 +205,11 @@ func (linst *LambdaInstance) Task() {
 				f.doneChan <- req
 				continue // wait for another request before retrying
 			}
+			if linst.evicted != nil {
+				evictMu.Lock()
+				evictOwners[sb.ID()] = linst
+				evictMu.Unlock()
+			}
 		}
 		t.T1()
 
@@ -219,29 +272,7 @@ func (linst *LambdaInstance) Task() {
 				rtLog := sb.GetRuntimeLog()
 				sb.Destroy("Lambda instance kill signal received")
 
-				go func() {
-					destroySandboxURL := fmt.Sprintf("http://%s:%s/destroySandbox/%s", common.Conf.Scheduler_url, common.Conf.Scheduler_port, f.name)
-					body := []byte(fmt.Sprintf(`{"host": "%s:%s"}`, common.Conf.Worker_url, common.Conf.Worker_port))
-					f.printf("Destroying sandbox: %s", destroySandboxURL)
-
-					r, err := http.NewRequest("POST", destroySandboxURL, bytes.NewBuffer(body))
-					if err != nil {
-						f.printf("Error creating request: %v", err)
-						return
-					}
-
-					r.Header.Set("Content-Type", "application/json")
-					client := &http.Client{}
-					resp, err := client.Do(r)
-					if err != nil {
-						f.printf("Error destroying sandbox: %v", err)
-						return
-					}
-
-					if err := resp.Body.Close(); err != nil {
-						f.printf("Error closing response body: %v", err)
-					}
-				}()
+				go notifyDestroyed(f)
 
 				log.Printf("Stopped sandbox")
 

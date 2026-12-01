@@ -1,0 +1,11 @@
+S=/root/rt/prework/n16_stage; cp $S/load_test.js evaluation/load_test.js && cp $S/multi.sh $S/arms_check.py evaluation/l4/harness/ && cp $S/replica_part.txt $S/replica_part_pilot.txt evaluation/l4/harness/arms/
+cp /root/rt/prework/tf_multi.tfvars terraform-upcloud/terraform.tfvars
+bash evaluation/l4/harness/cluster.sh up && for a in $(seq 1 4); do bash evaluation/l4/harness/cluster.sh cpu | tee /tmp/cpu.txt; . evaluation/l4/harness/lib.sh; awk -v ip=${SPUB[0]} '$1==ip {f=1; if ($(NF-1) > 0.40) exit 1} END {if (!f) exit 1}' /tmp/cpu.txt && exit 0; echo "slow scheduler, replacing it (attempt $a)"; (cd terraform-upcloud && terraform destroy -auto-approve -input=false -no-color -target=upcloud_server.scheduler | tail -1; sleep 90; terraform apply -auto-approve -input=false -no-color | tail -1); sleep 30; bash evaluation/l4/harness/cluster.sh up > /dev/null; done; exit 1
+bash scripts/2_setup.sh -m cloud 5 5 > /root/rt/prework/n16b_setup.log 2>&1; r=$?; tail -3 /root/rt/prework/n16b_setup.log; exit $r
+bash evaluation/l4/harness/kernel.sh
+bash evaluation/l4/harness/multi.sh prep
+bash evaluation/l4/harness/cluster.sh health
+M=$(cat /root/rt/prework/replay_mean); REPLAY_M=$M bash evaluation/l4/harness/multi.sh runfile replica_pilot16b evaluation/l4/harness/arms/replica_part_pilot.txt 1 && python3 evaluation/l4/harness/arms_check.py results/l4/replica_pilot16b 1
+python3 -c "import csv,sys; r=list(csv.DictReader(open('results/l4/replica_pilot16b/runs.csv')))[-2:]; bad=[(x['tag'],x['fail_pct']) for x in r if float(x['fail_pct']) >= 0.5]; print('failed calls gate', len(r), 'rows', bad); sys.exit(1 if bad or not r else 0)"
+for f in results/l4/replica_pilot16b/h-p4_r1/worker-*.log; do grep -o 'Destroying sandbox: http://[0-9.]*' $f | sort | uniq -c; done; true
+M=$(cat /root/rt/prework/replay_mean); echo "replay mean $M"; REPLAY_M=$M bash evaluation/l4/harness/multi.sh runfile replica_ibm16b evaluation/l4/harness/arms/replica_part.txt 5 && { python3 evaluation/l4/harness/arms_check.py results/l4/replica_ibm16b 5 | tail -25; true; }

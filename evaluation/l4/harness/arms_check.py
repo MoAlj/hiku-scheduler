@@ -3,13 +3,14 @@
 # running the configuration its arms file names, a clean end state and an unloaded client.
 # Why: four times an arm silently ran another arm's settings (a knob left over from the run before);
 # only counters that must differ between the arms show it.
-# args: campaign_dir [reps]   exit code 1 on any failure; warnings do not fail
+# args: campaign_dir [reps]   env: RELOAD_MS (registry_cache_ms of the workers, 5000)   exit code 1 on any failure; warnings do not fail
 import csv, glob, json, os, re, sys
 
 STRATEGY = {"weighted-random": 0, "p2c": 1, "jsq": 2, "ordered": 3}
 FALLBACK = {"random": 0, "hashed": 1, "hashed2": 2, "least-loaded": 3, "bounded": 4}
 DEFAULTS = {"max_conn_requests": 0, "scheduler_peers": "", "signal_refresh_ms": 0, "signal_coalesce_ms": 0,
-            "close_when_busy": False, "signal_reports_warm": False}
+            "close_when_busy": False, "signal_reports_warm": False, "signal_evictions": False,
+            "destroy_to_peers": False, "registry_cache_ms": int(os.environ.get("RELOAD_MS") or 5000)}
 OV = {"signal_refresh_ms": 1000, "signal_coalesce_ms": 10}
 
 camp = sys.argv[1]
@@ -37,6 +38,10 @@ def nat_last(d):
         if last:
             out.append(last)
     return out
+
+
+def k6_init(d):   # seconds k6 set up its virtual users before the first call (one progress line per second)
+    return max([len(re.findall(r"^Init ", open(p, errors="replace").read(), re.M)) for p in glob.glob(os.path.join(d, "k6*.log"))] or [0])
 
 
 def mpstat(path):
@@ -70,10 +75,17 @@ for tag, a in arms.items():
         start = open(os.path.join(d, "sched_start.txt"), errors="replace").read()
         if multi:
             kind, config, ns = "l4", a[2], int(a[1])
-            if start.count("L4 %s UP" % config) != ns:
+            part = config.startswith("l7p:")
+            if config.startswith(("l7:", "l7p:")):
+                kind, config = "l7", config.split(":", 1)[1]
+            if start.count("%s %s UP" % (kind.upper(), config)) != ns:
                 fail("%s: %d schedulers up, expected %d" % (run, start.count("UP"), ns))
+            if part != (",PART=1" in armtxt):
+                fail("%s: partitioned %s, expected %s" % (run, not part, part))
             peers = re.search(r'"scheduler_peers":"([^"]*)"', armtxt).group(1)
             ov = dict(OV, signal_coalesce_ms=int(a[3]), scheduler_peers=peers)
+            if kind == "l7":
+                ov["destroy_to_peers"] = True
             portmode = True
         else:
             kind, config, ovs, env = a[1], a[2], a[3], (a[4].strip() if len(a) > 4 else "-")
@@ -86,7 +98,7 @@ for tag, a in arms.items():
         if len(up) != 5:
             fail("%s: %d workers up" % (run, len(up)))
         for u in up:
-            got = json.loads(u)
+            got = dict(DEFAULTS, **json.loads(u))   # older binaries lack the newer keys
             if got != want:
                 fail("%s: worker config %s, expected %s" % (run, got, want))
                 break
@@ -121,7 +133,7 @@ for tag, a in arms.items():
 
         cl = os.path.join(d, "client.mpstat")
         if os.path.exists(cl):
-            v = mpstat(cl)
+            v = mpstat(cl)[k6_init(d) // 5 + 1:]
             if not v:
                 fail("%s: empty client.mpstat" % run)
             elif sum(x for x, _ in v) / len(v) >= 50 or max(x for x, _ in v) >= 80:

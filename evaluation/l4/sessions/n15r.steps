@@ -1,0 +1,9 @@
+cp /root/rt/prework/tf_ol.tfvars terraform-upcloud/terraform.tfvars
+bash evaluation/l4/harness/cluster.sh up && for a in $(seq 1 4); do bash evaluation/l4/harness/cluster.sh cpu | tee /tmp/cpu.txt; . evaluation/l4/harness/lib.sh; awk -v ip=${SPUB[0]} '$1==ip {f=1; if ($(NF-1) > 0.40) exit 1} END {if (!f) exit 1}' /tmp/cpu.txt && exit 0; echo "slow scheduler, replacing it (attempt $a)"; (cd terraform-upcloud && terraform destroy -auto-approve -input=false -no-color -target=upcloud_server.scheduler | tail -1; sleep 90; terraform apply -auto-approve -input=false -no-color | tail -1); sleep 30; bash evaluation/l4/harness/cluster.sh up > /dev/null; done; exit 1
+bash scripts/2_setup.sh -m cloud 5 5 > /root/rt/prework/n15r_setup.log 2>&1; r=$?; tail -3 /root/rt/prework/n15r_setup.log; exit $r
+bash evaluation/l4/harness/kernel.sh
+bash evaluation/l4/harness/matrix.sh prep
+bash evaluation/l4/harness/cluster.sh health
+RELOAD_MS= bash evaluation/l4/harness/matrix.sh run pilot_s15r evaluation/l4/harness/arms/pilot.txt 1
+python3 evaluation/l4/harness/gate.py pilot results/l4/pilot_s15r
+for i in 1 2 3 4 5; do MAXFAIL=50 bash evaluation/l4/harness/matrix.sh run evict15r_$i evaluation/l4/harness/arms/evict_rev.txt 2 6 || exit 1; done
