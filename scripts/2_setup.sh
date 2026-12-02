@@ -31,7 +31,13 @@ setup_workers() {
   mode=$5
 
   if [ "$mode" == "cloud" ]; then
-    apt-get update && apt-get install -y docker.io
+    if command -v dnf >/dev/null; then
+      if ! command -v docker >/dev/null; then
+        dnf install -y moby-engine docker-cli
+      fi
+    else
+      apt-get update && apt-get install -y docker.io
+    fi
     systemctl start docker
     gpasswd -a $USER docker
     docker load -i ol-min.tar
@@ -49,8 +55,8 @@ setup_workers() {
 
   # Update worker config
   if ! command -v jq &> /dev/null; then
-    if [ "$mode" == "cloud" ]; then
-      sudo apt-get install -y jq
+    if command -v dnf >/dev/null; then
+      sudo dnf install -y jq
     else
       sudo apt-get install -y jq
     fi
@@ -146,6 +152,7 @@ else
   for (( i=0; i<n_workers; i++ )); do
     worker_url_list+=("localhost")
   done
+  worker_internal_list=("${worker_url_list[@]}")
 fi
 
 setup_scheduler

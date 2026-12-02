@@ -1,17 +1,17 @@
 {
-  "iface": "eth1",
-  "host": "10.0.0.10",
+  "iface": "lo",
+  "host": "127.0.0.1",
   "strategy": "ordered",
   "fallback": "least-loaded",
   "rst_feedback": true,
   "fin_reclaim": true,
   "workers": [
-    "10.0.0.11:5000",
-    "10.0.0.12:5001"
+    "127.0.0.1:5000"
   ],
   "function_addrs": [
-    "pyaes:10.200.0.1",
-    "dd:10.200.0.2"
+    "pyaes-0:127.0.0.2",
+    "dd-0:127.0.0.3",
+    "float_operation-0:127.0.0.4"
   ],
   "service_port": 8080
 }

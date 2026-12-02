@@ -12,7 +12,7 @@ func CreateWorkerURLSlice(jsonSlice []string) []url.URL {
 	for i, urlString := range jsonSlice {
 		workerUrl, err := url.Parse(urlString)
 		if err != nil {
-			log.Fatalf("Config file Ill-formed, unable to parse URL " + urlString)
+			log.Fatalf("Config file Ill-formed, unable to parse URL %s", urlString)
 		}
 		workerUrls[i] = *workerUrl
 	}

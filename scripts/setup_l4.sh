@@ -5,11 +5,15 @@ set -e
 GO_VER=1.25.0
 N_WORKERS=${N_WORKERS:-$(python3 -c 'import json;print(len(json.load(open("src/l4/config.json"))["workers"]))')}
 
-sudo apt-get update -qq
-sudo apt-get install -y -qq clang llvm libbpf-dev linux-libc-dev gcc make >/dev/null
+if command -v dnf >/dev/null; then
+  sudo dnf install -y golang clang llvm libbpf-devel elfutils-libelf-devel kernel-headers gcc make
+else
+  sudo apt-get update -qq
+  sudo apt-get install -y -qq clang llvm libbpf-dev linux-libc-dev gcc make >/dev/null
 
-if ! command -v /usr/local/go/bin/go >/dev/null; then
-  curl -sSL "https://go.dev/dl/go${GO_VER}.linux-amd64.tar.gz" | sudo tar -C /usr/local -xz
+  if ! command -v /usr/local/go/bin/go >/dev/null; then
+    curl -sSL "https://go.dev/dl/go${GO_VER}.linux-amd64.tar.gz" | sudo tar -C /usr/local -xz
+  fi
 fi
 export PATH=$PATH:/usr/local/go/bin
 
